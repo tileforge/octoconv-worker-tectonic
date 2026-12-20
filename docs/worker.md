@@ -13,7 +13,29 @@ For a remote instance, select `tectonic` in `REMOTE_WORKERS` and use
 `octoconv worker token create --type tectonic` on the issuer. Follow the linked
 enrollment guide for fingerprint verification, key renewal and revocation.
 
-Build the container with `docker build -t octoconv-tectonic-worker .`.
+## Prepare the bundle
+
+Standalone fetches and verifies the bundle during its image build. For a
+local checkout, the [Dockerfile](../Dockerfile) expects the release asset in
+the build context. From the worker repository root, run this in Bash on Linux
+before either a local image build or a manual setup.
+
+```bash
+set -euo pipefail
+bundle=deploy/tectonic-bundle/octoconv-bundle.ttb
+mkdir -p "$(dirname "$bundle")"
+if [ ! -f "$bundle" ]; then
+  gh release download tectonic-bundle-2023.1 -R tileforge/octoconv \
+    -p octoconv-tectonic-bundle-2023.1.ttb -O "$bundle"
+fi
+expected=$(sed -n 's/^ARG TECTONIC_BUNDLE_SHA256=//p' Dockerfile)
+printf '%s  %s\n' "$expected" "$bundle" | sha256sum -c -
+```
+
+Check for `OK` before continuing. See [bundle provenance](../deploy/tectonic-bundle/PROVENANCE.md)
+for the source and build procedure. To build the container, run
+`docker build -t octoconv-tectonic-worker .`. The image warms its own cache.
+
 The [manifest](../schema/manifest-tectonic-convert.json) declares `octoconv.convert.tectonic`
 version 1. Core must approve it before the worker can receive jobs.
 
@@ -44,7 +66,25 @@ Use one approved worker UUID and one matching manifest per process.
 Mount credentials read-only. The certificate's worker UUID must match
 the approved identity, and the manifest must match the approved bytes.
 
+Prepare the verified bundle above. Install Tectonic 0.17.0 and run the
+following commands as the worker account, from the repository root.
+Landlock requires a dedicated cache with a compiled format at startup.
+Repeat the warm-up when changing the engine or bundle.
+
 ```bash
+set -euo pipefail
+export TECTONIC_BUNDLE_PATH="$PWD/deploy/tectonic-bundle/octoconv-bundle.ttb"
+export TECTONIC_CACHE_DIR="$HOME/.cache/octoconv/tectonic"
+mkdir -p "$TECTONIC_CACHE_DIR"
+warm=$(mktemp -d)
+printf '%s\n' '\documentclass{article}\begin{document}warm\end{document}' > "$warm/warm.tex"
+(
+  cd "$warm"
+  tectonic -X compile warm.tex --untrusted -b "$TECTONIC_BUNDLE_PATH" -o "$warm"
+)
+test -s "$warm/warm.pdf"
+test -n "$(find "$TECTONIC_CACHE_DIR" -name '*.fmt*' -print -quit)"
+
 go build -o ./bin/tectonic-worker ./cmd/tectonic-worker
 export TECTONIC_PROTOCOL_CORE_URL='https://workers.example.org:8443'
 export TECTONIC_PROTOCOL_CLIENT_CERT=/identity/public.crt
