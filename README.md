@@ -30,7 +30,7 @@ rejects nonempty assignment parameters. See the
 
 In an [OctoConv Standalone](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md) checkout, add `tectonic` to
 `COMPOSE_PROFILES` in `deploy/standalone/.env`. Keep any existing profiles.
-Run `docker compose up -d` from `deploy/standalone`. The stack configures
+Run `docker compose up -d --build` from `deploy/standalone`. The stack configures
 the worker certificate and manifest. Use a Linux host or VM with Landlock.
 
 Save the following LaTeX source as `paper.tex`.
