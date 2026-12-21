@@ -1,11 +1,86 @@
-# octoconv-worker-tectonic
+# 🐙 OctoConv Tectonic Worker
 
-Tectonic worker for OctoConv. One process serves one approved manifest over Worker Protocol v2.
+Compile a LaTeX document or a multi-file project into a PDF with Tectonic and a
+local bundle of TeX resources.
 
-The process reads `TECTONIC_PROTOCOL_CORE_URL`, `TECTONIC_PROTOCOL_CLIENT_CERT`, `TECTONIC_PROTOCOL_CLIENT_KEY`, `TECTONIC_PROTOCOL_CLIENT_CA`, `TECTONIC_PROTOCOL_WORKER_ID`, and `TECTONIC_PROTOCOL_MANIFEST_PATH`. It refuses to start when `DATABASE_URL` or `REDIS_ADDR` is set. `TECTONIC_WORKER_CONCURRENCY` must be unset or `1`. Hello and pull advertise one slot, and one conversion runs at a time.
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="assets/readme/hero-mobile.svg">
+    <img src="assets/readme/hero.svg" width="100%"
+         alt="A LaTeX source file becomes a typeset PDF.">
+  </picture>
+</p>
 
-`schema/manifest-tectonic-convert.json` is capability `octoconv.convert.tectonic` version 1. The only pair is latex to pdf. `parameter_schema` is empty. Any parameter key fails before tectonic starts. Ordinal 0 is the document. Further inputs, up to 32, are written beside it under the filename in the presigned key `uploads/{job_id}/{ordinal}-{filename}`. A name the worker itself uses, or a name that is not a single plain file, fails the assignment.
+[Quick start](#quick-start) · [Formats](#formats-and-options) · [Worker setup](docs/worker.md) · [Manifest](schema/manifest-tectonic-convert.json)
 
-`tectonic` must be on `PATH`. The default engine budget is 271s (`TECTONIC_ENGINE_TIMEOUT`). The default CPU budget is 271s (`TECTONIC_ENGINE_CPU_SECONDS`). The input ceiling is 2 MiB. The default output ceiling is 32 MiB (`TECTONIC_MAX_OUTPUT_BYTES`). The bundle path is `TECTONIC_BUNDLE_PATH`, default `/opt/tectonic/octoconv-bundle.ttb`. Landlock uses the tectonic ruleset from the core worker. `TECTONIC_SANDBOX_DISABLED=true` turns filesystem confinement off and still applies the CPU budget. A sandbox setup failure exits 78. The manifest is not approved.
+## Formats and options
 
-`schema/manifest-tectonic-render.json` is capability `octoconv.render.tectonic` version 1 in a separate file and is not approved: latex goes to png with an empty parameter_schema, render typesets with tectonic and fits one printed page with pdftoppm, a protocol assignment has no size and draws 1280, and direct Convert accepts only size from 256 through 2048.
+| Input | How to upload |
+|---|---|
+| One document | Send the main `.tex` file first |
+| A project | Append supporting files as additional `file` fields |
+
+The manifest accepts up to **32 files** in total. The worker compiles
+the file at ordinal 0 and places the other inputs beside it. Use distinct
+filenames and relative references. The only output is PDF. The worker
+rejects nonempty assignment parameters. See the
+[typesetting guide](docs/TYPESETTING.md) for bundle and execution limits.
+
+## Quick start
+
+In an [OctoConv Standalone](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md) checkout, add `tectonic` to
+`COMPOSE_PROFILES` in `deploy/standalone/.env`. Keep any existing profiles.
+Run `docker compose up -d --build` from `deploy/standalone`. The stack configures
+the worker certificate and manifest. Use a Linux host or VM with Landlock.
+
+Save the following LaTeX source as `paper.tex`.
+
+```tex
+\documentclass{article}
+\begin{document}
+$E=mc^2$
+\end{document}
+```
+
+From the input directory, submit the job with Bash and curl. Use a client
+key from [Standalone](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md#client-access).
+
+```bash
+API=http://127.0.0.1:8090
+read -rs -p 'OctoConv API key ' OCTOCONV_API_KEY
+printf 'Authorization: ApiKey %s\n' "$OCTOCONV_API_KEY" |
+  curl -q --noproxy 127.0.0.1 -fsS "$API/v1/jobs" -H @- \
+  -F operation=convert -F target=pdf -F source=latex \
+  -F file=@paper.tex
+```
+
+Use the returned `job_id` to [check the job](https://github.com/tileforge/octoconv/blob/main/docs/API.md) with the same key.
+
+**Expected result** — A typeset PDF. Once the job is `done`, follow the signed
+download link using your installation's trusted CA.
+
+## PNG previews
+
+The separate [render manifest](schema/manifest-tectonic-render.json) for
+`octoconv.render.tectonic` is not approved by the Standalone profile.
+For this `latex` to `png` path, Tectonic typesets the source and `pdftoppm`
+rasterizes a page. The manifest's empty `parameter_schema` leaves the
+preview at 1280 × 1280 pixels. Direct converter calls can set `size`
+from 256 to 2048 pixels.
+
+## Run a worker
+
+[Setup and runtime limits](docs/worker.md) cover local builds, manual mTLS
+configuration and the engine dependencies. For a worker on another machine,
+follow [remote enrollment](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/REMOTE.md) with role `tectonic`.
+
+## Development
+
+Install Go 1.27.3 or later and Poppler (`poppler-utils` on Debian).
+The render tests require `pdftoppm` on `PATH`. From the repository root run
+
+```bash
+go build ./...
+go vet ./...
+go test ./...
+```
