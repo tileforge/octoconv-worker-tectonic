@@ -49,7 +49,7 @@ key from [Standalone](https://github.com/tileforge/octoconv/blob/main/deploy/sta
 API=http://127.0.0.1:8090
 read -rs -p 'OctoConv API key ' OCTOCONV_API_KEY
 printf 'Authorization: ApiKey %s\n' "$OCTOCONV_API_KEY" |
-  curl -fsS "$API/v1/jobs" -H @- \
+  curl -q --noproxy 127.0.0.1 -fsS "$API/v1/jobs" -H @- \
   -F operation=convert -F target=pdf -F source=latex \
   -F file=@paper.tex
 ```
@@ -59,6 +59,15 @@ Use the returned `job_id` to [check the job](https://github.com/tileforge/octoco
 **Expected result** — A typeset PDF. Once the job is `done`, follow the signed
 download link using your installation's trusted CA.
 
+## PNG previews
+
+The separate [render manifest](schema/manifest-tectonic-render.json) for
+`octoconv.render.tectonic` is not approved by the Standalone profile.
+For this `latex` to `png` path, Tectonic typesets the source and `pdftoppm`
+rasterizes a page. The manifest's empty `parameter_schema` leaves the
+preview at 1280 × 1280 pixels. Direct converter calls can set `size`
+from 256 to 2048 pixels.
+
 ## Run a worker
 
 [Setup and runtime limits](docs/worker.md) cover local builds, manual mTLS
@@ -67,7 +76,8 @@ follow [remote enrollment](https://github.com/tileforge/octoconv/blob/main/deplo
 
 ## Development
 
-Run from the repository root with Go 1.27.3 or later.
+Install Go 1.27.3 or later and Poppler (`poppler-utils` on Debian).
+The render tests require `pdftoppm` on `PATH`. From the repository root run
 
 ```bash
 go build ./...

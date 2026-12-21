@@ -61,6 +61,10 @@ Direct converter tests can set `size` from 256 to 2048.
 
 ## Manual configuration
 
+The worker account needs write access to `/var/tmp` for the startup
+sandbox check. The worker creates a test directory there before connecting
+to Core.
+
 Build the binary from this repository with Go 1.27.3 or later.
 Use one approved worker UUID and one matching manifest per process.
 Mount credentials read-only. The certificate's worker UUID must match
@@ -69,10 +73,17 @@ the approved identity, and the manifest must match the approved bytes.
 Prepare the verified bundle above. Install Tectonic 0.17.0 and run the
 following commands as the worker account, from the repository root.
 Landlock requires a dedicated cache with a compiled format at startup.
-Repeat the warm-up when changing the engine or bundle.
+Repeat the warm-up when changing the engine or bundle. Keep `biber` and
+`tectonic-biber` off the worker's `PATH`, just as the container build does.
+The check below stops setup if either external bibliography helper is present.
+Use the same restricted `PATH` when restarting the worker.
 
 ```bash
 set -euo pipefail
+if command -v biber >/dev/null || command -v tectonic-biber >/dev/null; then
+  echo 'Remove external bibliography helpers from the worker PATH.' >&2
+  exit 1
+fi
 export TECTONIC_BUNDLE_PATH="$PWD/deploy/tectonic-bundle/octoconv-bundle.ttb"
 export TECTONIC_CACHE_DIR="$HOME/.cache/octoconv/tectonic"
 mkdir -p "$TECTONIC_CACHE_DIR"
