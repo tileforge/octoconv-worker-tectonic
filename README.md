@@ -76,7 +76,19 @@ follow [remote enrollment](https://github.com/tileforge/octoconv/blob/main/deplo
 
 ## Development
 
-Install Go 1.27.3 or later and Poppler (`poppler-utils` on Debian).
+From the repository root with [mise](https://mise.jdx.dev/), run
+
+```sh
+mise install
+mise run build
+mise run lint
+mise run test
+```
+
+The worker binary goes into `bin/`. The tasks use Go's existing build,
+vet and test commands.
+
+With or without mise, install Poppler (`poppler-utils` on Debian).
 The render tests require `pdftoppm` on `PATH`. From the repository root run
 
 ```bash

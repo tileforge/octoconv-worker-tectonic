@@ -1,1 +1,4 @@
 /deploy/tectonic-bundle/*.ttb
+/.env
+/mise.local.toml
+/bin/
