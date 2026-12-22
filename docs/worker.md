@@ -58,8 +58,9 @@ filesystem confinement off and still applies the CPU budget.
 The separate [render manifest](../schema/manifest-tectonic-render.json) describes
 `octoconv.render.tectonic` for LATEX to PNG.
 Tectonic compiles the source before `pdftoppm` fits a page to the square.
-The Standalone `tectonic` profile provisions conversion only. Check Core support
-before registering a renderer. The protocol renderer uses a 1280-pixel square.
+The Standalone `tectonic` profile provisions PDF conversion only. For PNG,
+use the separate `tectonic-render` profile or enroll that role remotely with
+its own identity. The protocol renderer uses a 1280-pixel square.
 Direct converter tests can set `size` from 256 to 2048.
 
 ## Manual configuration

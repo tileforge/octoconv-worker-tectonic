@@ -61,8 +61,11 @@ download link using your installation's trusted CA.
 
 ## PNG previews
 
-The separate [render manifest](schema/manifest-tectonic-render.json) for
-`octoconv.render.tectonic` is not approved by the Standalone profile.
+On supporting Standalone versions, add `tectonic-render` to `COMPOSE_PROFILES`.
+It uses the separate [render manifest](schema/manifest-tectonic-render.json)
+for `octoconv.render.tectonic`. Check `operations.render.tectonic` in
+`GET /v1/formats` and submit `operation=render` with `target=png`.
+Omit conversion options.
 For this `latex` to `png` path, Tectonic typesets the source and `pdftoppm`
 rasterizes a page. The manifest's empty `parameter_schema` leaves the
 preview at 1280 × 1280 pixels. Direct converter calls can set `size`
