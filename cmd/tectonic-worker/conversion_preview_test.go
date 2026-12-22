@@ -8,6 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/tileforge/octoconv-worker-tectonic/internal/convert"
 
 	"github.com/tileforge/octoconv/workerpreview"
 )
@@ -51,5 +54,27 @@ func TestConversionPreviewExtension(t *testing.T) {
 	}
 	if err := json.Unmarshal(data, &message); err != nil || uploads != 1 || len(message.Extensions.Previews) != 1 || message.Extensions.Previews[0].Ordinal != 1 {
 		t.Fatalf("missing receipt: %s", data)
+	}
+}
+
+func (testPoster) Pairs() []convert.Pair { return nil }
+
+func TestPreviewRespectsEngineDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		limit   time.Duration
+		uploads int
+	}{{time.Second, 0}, {time.Minute, 1}} {
+		c := protocolClient{engineLimit: tc.limit, operation: convert.OperationConvert}
+		c.lookupOp = func(string, string, string) (convert.Converter, bool) { return testPoster{}, true }
+		work := workerpreview.New([]byte(`{"enabled":true,"sizes":[128],"format":"png","links":["https://files.test/optional"]}`))
+		primary, err := c.convert(t.Context(), "png", "jpg", []byte("fixture"), nil, time.Now().Add(time.Minute), 1<<20, nil, work)
+		if err != nil || len(primary) == 0 {
+			t.Fatalf("missing primary: %v", err)
+		}
+		uploaded := 0
+		work.Upload(t.Context(), func(context.Context, string, []byte, string) error { uploaded++; return nil })
+		if uploaded != tc.uploads {
+			t.Fatalf("engine limit %v: got %d preview uploads, want %d", tc.limit, uploaded, tc.uploads)
+		}
 	}
 }

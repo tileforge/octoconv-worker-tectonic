@@ -910,7 +910,7 @@ func (c *protocolClient) convert(ctx context.Context, from, to string, src []byt
 	primary, err := readLimitedJobFile(outPath, maxOut)
 	if err == nil && previews != nil {
 		if renderer, ok := lookup(convert.OperationRender, from, "png"); ok {
-			previews.Generate(ctx, inPath, renderer)
+			previews.Generate(convertCtx, inPath, renderer)
 		}
 	}
 	return primary, err
