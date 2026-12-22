@@ -708,7 +708,7 @@ func (c *protocolClient) runAssignment(ctx context.Context, asgn assignmentJSON,
 
 	bounded, cancelDeadline := context.WithDeadline(ctx, deadline)
 	attemptCtx, cancelAttempt := context.WithCancelCause(bounded)
-	var flag stopFlag
+	flag := stopFlag{previewLease: leaseUntil}
 	if err := c.setActive(&liveAttempt{asgn: asgn, parent: ctx, cancel: cancelAttempt, flag: &flag}); err != nil {
 		cancelAttempt(err)
 		cancelDeadline()
@@ -789,7 +789,10 @@ func (c *protocolClient) runAssignment(ctx context.Context, asgn assignmentJSON,
 		return c.fail(ctx, asgn, transportCode(err), safeMessage(err))
 	}
 	artifacts := []artifactJSON{artifactFor("primary", out.Ordinal, out.Format, produced)}
-	previewReceipts := previews.publish(attemptCtx, c.putFile)
+	flag.mu.Lock()
+	previewLease := flag.previewLease
+	flag.mu.Unlock()
+	previewReceipts := previews.publish(attemptCtx, previewLease, c.putFile)
 	if !flag.claim("complete", nil) {
 		if errors.Is(flag.cause(), errSessionClosed) {
 			return errSessionClosed
@@ -1013,6 +1016,9 @@ func (c *protocolClient) renewLoop(parent, attempt context.Context, cancelAttemp
 			}
 			if !next.IsZero() {
 				leaseUntil = next
+				flag.mu.Lock()
+				flag.previewLease = next
+				flag.mu.Unlock()
 			}
 			if leaseCovers(leaseUntil, deadline) {
 				timer.Reset(untilFire(leaseUntil))
@@ -1457,9 +1463,10 @@ func safeMessage(err error) string {
 }
 
 type stopFlag struct {
-	mu     sync.Mutex
-	reason string
-	err    error
+	previewLease time.Time
+	mu           sync.Mutex
+	reason       string
+	err          error
 }
 
 func (s *stopFlag) claim(reason string, err error) bool {

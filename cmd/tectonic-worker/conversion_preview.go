@@ -5,6 +5,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/tileforge/octoconv-worker-tectonic/internal/convert"
 	"github.com/tileforge/octoconv/workerpreview"
 )
 
@@ -17,14 +18,53 @@ type conversionPreview struct {
 	deadline   time.Time
 }
 
-func (p conversionPreview) publish(ctx context.Context, put func(context.Context, string, []byte, string) error) map[string]any {
-	if p.work == nil || p.renderer == nil || p.deadline.IsZero() {
+// A blocked encoder or renderer may unwind after cancellation. Bound this
+// work per process, and keep its private job directory until it exits.
+var previewSlots = make(chan struct{}, 1)
+
+func (p *conversionPreview) publish(ctx context.Context, lease time.Time, put func(context.Context, string, []byte, string) error) map[string]any {
+	if p.work == nil || p.renderer == nil || p.deadline.IsZero() || ctx.Err() != nil {
 		return nil
 	}
-	ctx, cancel := context.WithDeadline(ctx, p.deadline)
+	// Use only the lease already granted. Even if renewal fails, leave room
+	// for both terminal report attempts and the scheduler's skew allowance.
+	wait := min(30*time.Second, time.Until(p.deadline)-20*time.Second, time.Until(lease)-2*terminalReportTimeout-5*time.Second)
+	if wait <= 0 {
+		return nil
+	}
+	select {
+	case previewSlots <- struct{}{}:
+	default:
+		return nil
+	}
+	active := *p
+	p.dir = ""
+	ctx, cancel := context.WithDeadline(ctx, active.deadline)
 	defer cancel()
-	p.work.Generate(ctx, p.input, p.renderer)
-	return p.work.Upload(ctx, put)
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	done := make(chan map[string]any, 1)
+	go func() {
+		var receipts map[string]any
+		defer func() {
+			if recover() != nil {
+				receipts = nil
+			}
+			active.cleanup()
+			<-previewSlots
+			done <- receipts
+		}()
+		active.work.Generate(convert.ForAutomaticPreview(ctx), active.input, active.renderer)
+		receipts = active.work.Upload(ctx, put)
+	}()
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-timer.C:
+		return nil
+	case receipts := <-done:
+		return receipts
+	}
 }
 
 func (p *conversionPreview) cleanup() {

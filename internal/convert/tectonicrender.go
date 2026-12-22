@@ -106,6 +106,9 @@ func (c TectonicRenderConverter) render(ctx context.Context, inPath, outPath str
 		return err
 	}
 	for _, page := range pages {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		img, err := tectonicDecodePNG(page)
 		if err != nil {
 			return err
@@ -136,7 +139,7 @@ func (c TectonicRenderConverter) typeset(ctx context.Context, inPath, pdfPath st
 }
 
 func (c TectonicRenderConverter) raster(ctx context.Context, jobDir, pdfPath, prefix string, edge int) error {
-	ppm := []string{"-png", "-scale-to", strconv.Itoa(edge), pdfPath, prefix}
+	ppm := previewPageArgs(ctx, "-png", "-scale-to", strconv.Itoa(edge), pdfPath, prefix)
 	if c.run != nil {
 		return c.run(ctx, "pdftoppm", ppm...)
 	}

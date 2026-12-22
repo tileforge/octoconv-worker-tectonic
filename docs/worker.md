@@ -133,3 +133,6 @@ requests three square stills from the original input. The feature is off
 by default. The conversion worker uses its local renderer and the same
 job directory. No separate render profile is required for these files.
 Read `outputs` by role. Missing previews do not replace the primary result.
+
+Automatic previews look for content on at most the first eight pages.
+Explicit render requests keep their existing page selection.

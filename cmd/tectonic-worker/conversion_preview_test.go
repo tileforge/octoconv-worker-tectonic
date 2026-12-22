@@ -74,7 +74,7 @@ func TestPreviewRespectsEngineDeadline(t *testing.T) {
 			t.Fatalf("missing primary: %v", err)
 		}
 		uploaded := 0
-		pending.publish(t.Context(), func(context.Context, string, []byte, string) error { uploaded++; return nil })
+		pending.publish(t.Context(), time.Now().Add(time.Minute), func(context.Context, string, []byte, string) error { uploaded++; return nil })
 		if uploaded != tc.uploads {
 			t.Fatalf("engine limit %v: got %d preview uploads, want %d", tc.limit, uploaded, tc.uploads)
 		}
