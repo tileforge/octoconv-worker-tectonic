@@ -761,11 +761,12 @@ func (c *protocolClient) runAssignment(ctx context.Context, asgn assignmentJSON,
 		}
 		files = append(files, extraFile{name: extra.name, body: body})
 	}
-	var previews *workerpreview.Work
+	var previews conversionPreview
 	if c.operation == convert.OperationConvert {
-		previews = workerpreview.New(asgn.Extensions["preview"])
+		previews.work = workerpreview.New(asgn.Extensions["preview"])
+		defer previews.cleanup()
 	}
-	produced, err := c.convert(attemptCtx, source.Format, out.Format, src, files, deadline, asgn.Limits.MaxOutputBytes, opts, previews)
+	produced, err := c.convert(attemptCtx, source.Format, out.Format, src, files, deadline, asgn.Limits.MaxOutputBytes, opts, &previews)
 	if done, stopErr := c.alreadyStopped(ctx, &flag); done {
 		return stopErr
 	}
@@ -788,7 +789,7 @@ func (c *protocolClient) runAssignment(ctx context.Context, asgn assignmentJSON,
 		return c.fail(ctx, asgn, transportCode(err), safeMessage(err))
 	}
 	artifacts := []artifactJSON{artifactFor("primary", out.Ordinal, out.Format, produced)}
-	previewReceipts := previews.Upload(attemptCtx, c.putFile)
+	previewReceipts := previews.publish(attemptCtx, c.putFile)
 	if !flag.claim("complete", nil) {
 		if errors.Is(flag.cause(), errSessionClosed) {
 			return errSessionClosed
@@ -863,7 +864,7 @@ func assignmentOutputs(links []fileLinkJSON) (fileLinkJSON, bool) {
 	return link, true
 }
 
-func (c *protocolClient) convert(ctx context.Context, from, to string, src []byte, extras []extraFile, deadline time.Time, maxOut int64, opts map[string]any, previews *workerpreview.Work) ([]byte, error) {
+func (c *protocolClient) convert(ctx context.Context, from, to string, src []byte, extras []extraFile, deadline time.Time, maxOut int64, opts map[string]any, previews *conversionPreview) ([]byte, error) {
 	lookup := c.lookupOp
 	if lookup == nil {
 		lookup = convert.Default.LookupOp
@@ -876,7 +877,11 @@ func (c *protocolClient) convert(ctx context.Context, from, to string, src []byt
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	if previews.work != nil {
+		previews.dir = dir
+	} else {
+		defer os.RemoveAll(dir)
+	}
 	inPath := filepath.Join(dir, "in."+from)
 	outPath := filepath.Join(dir, "out."+to)
 	if err := os.WriteFile(inPath, src, 0o600); err != nil {
@@ -908,9 +913,11 @@ func (c *protocolClient) convert(ctx context.Context, from, to string, src []byt
 		return nil, err
 	}
 	primary, err := readLimitedJobFile(outPath, maxOut)
-	if err == nil && previews != nil {
+	if err == nil && previews.work != nil {
 		if renderer, ok := lookup(convert.OperationRender, from, "png"); ok {
-			previews.Generate(convertCtx, inPath, renderer)
+			previews.renderer = renderer
+			previews.input = inPath
+			previews.deadline, _ = convertCtx.Deadline()
 		}
 	}
 	return primary, err

@@ -67,12 +67,14 @@ func TestPreviewRespectsEngineDeadline(t *testing.T) {
 		c := protocolClient{engineLimit: tc.limit, operation: convert.OperationConvert}
 		c.lookupOp = func(string, string, string) (convert.Converter, bool) { return testPoster{}, true }
 		work := workerpreview.New([]byte(`{"enabled":true,"sizes":[128],"format":"png","links":["https://files.test/optional"]}`))
-		primary, err := c.convert(t.Context(), "png", "jpg", []byte("fixture"), nil, time.Now().Add(time.Minute), 1<<20, nil, work)
+		pending := conversionPreview{work: work}
+		defer pending.cleanup()
+		primary, err := c.convert(t.Context(), "png", "jpg", []byte("fixture"), nil, time.Now().Add(time.Minute), 1<<20, nil, &pending)
 		if err != nil || len(primary) == 0 {
 			t.Fatalf("missing primary: %v", err)
 		}
 		uploaded := 0
-		work.Upload(t.Context(), func(context.Context, string, []byte, string) error { uploaded++; return nil })
+		pending.publish(t.Context(), func(context.Context, string, []byte, string) error { uploaded++; return nil })
 		if uploaded != tc.uploads {
 			t.Fatalf("engine limit %v: got %d preview uploads, want %d", tc.limit, uploaded, tc.uploads)
 		}
