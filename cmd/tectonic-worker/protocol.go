@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/tileforge/octoconv/workerpreview"
 	"github.com/tileforge/octoconv/workertelemetry"
 
 	"github.com/tileforge/octoconv-worker-tectonic/internal/convert"
@@ -588,18 +589,19 @@ type fileLinkJSON struct {
 }
 
 type assignmentJSON struct {
-	JobID             string          `json:"job_id"`
-	StepID            string          `json:"step_id"`
-	AttemptID         string          `json:"attempt_id"`
-	AttemptToken      string          `json:"attempt_token"`
-	CapabilityID      string          `json:"capability_id"`
-	CapabilityVersion int             `json:"capability_version"`
-	AttemptDeadline   string          `json:"attempt_deadline"`
-	LeaseExpiresAt    string          `json:"lease_expires_at"`
-	Limits            limitsJSON      `json:"limits"`
-	Inputs            []fileLinkJSON  `json:"inputs"`
-	Outputs           []fileLinkJSON  `json:"outputs"`
-	Parameters        json.RawMessage `json:"parameters,omitempty"`
+	Extensions        map[string]json.RawMessage `json:"extensions,omitempty"`
+	JobID             string                     `json:"job_id"`
+	StepID            string                     `json:"step_id"`
+	AttemptID         string                     `json:"attempt_id"`
+	AttemptToken      string                     `json:"attempt_token"`
+	CapabilityID      string                     `json:"capability_id"`
+	CapabilityVersion int                        `json:"capability_version"`
+	AttemptDeadline   string                     `json:"attempt_deadline"`
+	LeaseExpiresAt    string                     `json:"lease_expires_at"`
+	Limits            limitsJSON                 `json:"limits"`
+	Inputs            []fileLinkJSON             `json:"inputs"`
+	Outputs           []fileLinkJSON             `json:"outputs"`
+	Parameters        json.RawMessage            `json:"parameters,omitempty"`
 }
 
 type limitsJSON struct {
@@ -759,7 +761,11 @@ func (c *protocolClient) runAssignment(ctx context.Context, asgn assignmentJSON,
 		}
 		files = append(files, extraFile{name: extra.name, body: body})
 	}
-	produced, err := c.convert(attemptCtx, source.Format, out.Format, src, files, deadline, asgn.Limits.MaxOutputBytes, opts)
+	var previews *workerpreview.Work
+	if c.operation == convert.OperationConvert {
+		previews = workerpreview.New(asgn.Extensions["preview"])
+	}
+	produced, err := c.convert(attemptCtx, source.Format, out.Format, src, files, deadline, asgn.Limits.MaxOutputBytes, opts, previews)
 	if done, stopErr := c.alreadyStopped(ctx, &flag); done {
 		return stopErr
 	}
@@ -782,6 +788,7 @@ func (c *protocolClient) runAssignment(ctx context.Context, asgn assignmentJSON,
 		return c.fail(ctx, asgn, transportCode(err), safeMessage(err))
 	}
 	artifacts := []artifactJSON{artifactFor("primary", out.Ordinal, out.Format, produced)}
+	previewReceipts := previews.Upload(attemptCtx, c.putFile)
 	if !flag.claim("complete", nil) {
 		if errors.Is(flag.cause(), errSessionClosed) {
 			return errSessionClosed
@@ -791,6 +798,7 @@ func (c *protocolClient) runAssignment(ctx context.Context, asgn assignmentJSON,
 	completeBody, err := json.Marshal(completeJSON{
 		ProtocolVersion: protocolVersion,
 		Artifacts:       artifacts,
+		Extensions:      previewReceipts,
 	})
 	if err != nil {
 		return err
@@ -855,7 +863,7 @@ func assignmentOutputs(links []fileLinkJSON) (fileLinkJSON, bool) {
 	return link, true
 }
 
-func (c *protocolClient) convert(ctx context.Context, from, to string, src []byte, extras []extraFile, deadline time.Time, maxOut int64, opts map[string]any) ([]byte, error) {
+func (c *protocolClient) convert(ctx context.Context, from, to string, src []byte, extras []extraFile, deadline time.Time, maxOut int64, opts map[string]any, previews *workerpreview.Work) ([]byte, error) {
 	lookup := c.lookupOp
 	if lookup == nil {
 		lookup = convert.Default.LookupOp
@@ -899,7 +907,13 @@ func (c *protocolClient) convert(ctx context.Context, from, to string, src []byt
 	if err := conv.Convert(convertCtx, inPath, outPath, callOpts); err != nil {
 		return nil, err
 	}
-	return readLimitedJobFile(outPath, maxOut)
+	primary, err := readLimitedJobFile(outPath, maxOut)
+	if err == nil && previews != nil {
+		if renderer, ok := lookup(convert.OperationRender, from, "png"); ok {
+			previews.Generate(ctx, inPath, renderer)
+		}
+	}
+	return primary, err
 }
 
 func readLimitedJobFile(path string, maxOut int64) ([]byte, error) {
@@ -1263,6 +1277,7 @@ func (c *protocolClient) postStopped(ctx context.Context, asgn assignmentJSON, r
 }
 
 type completeJSON struct {
+	Extensions      map[string]any `json:"extensions,omitempty"`
 	ProtocolVersion int            `json:"protocol_version"`
 	Artifacts       []artifactJSON `json:"artifacts"`
 }
