@@ -123,7 +123,7 @@ func TestTectonicRenderManifest(t *testing.T) {
 		"latex",
 		"png",
 		"parameter_schema",
-		"not approved",
+		"tectonic-render",
 		"1280",
 		"256",
 		"2048",

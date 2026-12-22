@@ -124,3 +124,15 @@ Leave `TECTONIC_WORKER_CONCURRENCY` unset or set it to `1`.
 The worker refuses to start with `DATABASE_URL` or `REDIS_ADDR` set.
 It pulls one job at a time over [Worker Protocol v2](https://github.com/tileforge/octoconv/blob/main/docs/WORKER-PROTOCOL.md).
 The route prefix remains `/worker/v1/`.
+
+## Automatic previews
+
+With a compatible Core, include a multipart field named `preview` when
+submitting a conversion. For example, `{"enabled":true,"sizes":[128,512,1280],"format":"webp"}`
+requests three square stills from the original input. The feature is off
+by default. The conversion worker uses its local renderer and the same
+job directory. No separate render profile is required for these files.
+Read `outputs` by role. Missing previews do not replace the primary result.
+
+Automatic previews look for content on at most the first eight pages.
+Explicit render requests keep their existing page selection.
