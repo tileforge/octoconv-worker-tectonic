@@ -61,7 +61,10 @@ download link using your installation's trusted CA.
 
 ## PNG previews
 
-On supporting Standalone versions, add `tectonic-render` to `COMPOSE_PROFILES`.
+Use a checkout that includes the
+[Standalone preview profiles](https://github.com/tileforge/octoconv/blob/e73325bf99b91a1299435069bf6a5ced7a6eb4cb/deploy/standalone/README.md#enable-png-previews)
+from [Core #164](https://github.com/tileforge/octoconv/pull/164).
+Add `tectonic-render` to `COMPOSE_PROFILES`.
 It uses the separate [render manifest](schema/manifest-tectonic-render.json)
 for `octoconv.render.tectonic`. Check `operations.render.tectonic` in
 `GET /v1/formats` and submit `operation=render` with `target=png`.

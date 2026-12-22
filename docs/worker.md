@@ -59,8 +59,10 @@ The separate [render manifest](../schema/manifest-tectonic-render.json) describe
 `octoconv.render.tectonic` for LATEX to PNG.
 Tectonic compiles the source before `pdftoppm` fits a page to the square.
 The Standalone `tectonic` profile provisions PDF conversion only. For PNG,
-use the separate `tectonic-render` profile or enroll that role remotely with
-its own identity. The protocol renderer uses a 1280-pixel square.
+use the [separate profile in Core #164](https://github.com/tileforge/octoconv/blob/e73325bf99b91a1299435069bf6a5ced7a6eb4cb/deploy/standalone/README.md#enable-png-previews).
+Set `COMPOSE_PROFILES=tectonic-render` for a local worker. For a remote
+worker, [enroll a separate identity](https://github.com/tileforge/octoconv/blob/e73325bf99b91a1299435069bf6a5ced7a6eb4cb/deploy/standalone/REMOTE.md)
+with `REMOTE_WORKERS=tectonic-render` and `--type tectonic-render`. The protocol renderer uses a 1280-pixel square.
 Direct converter tests can set `size` from 256 to 2048.
 
 ## Manual configuration
