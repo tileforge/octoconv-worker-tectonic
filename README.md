@@ -11,29 +11,23 @@ local bundle of TeX resources.
   </picture>
 </p>
 
-[Quick start](#quick-start) · [Formats](#formats-and-options) · [Worker setup](docs/worker.md) · [Manifest](schema/manifest-tectonic-convert.json)
-
-## Formats and options
-
-| Input | How to upload |
-|---|---|
-| One document | Send the main `.tex` file first |
-| A project | Append supporting files as additional `file` fields |
-
-The manifest accepts up to **32 files** in total. The worker compiles
-the file at ordinal 0 and places the other inputs beside it. Use distinct
-filenames and relative references. The only output is PDF. The worker
-rejects nonempty assignment parameters. See the
-[typesetting guide](docs/TYPESETTING.md) for bundle and execution limits.
+[Quick start](#quick-start) · [Formats](#formats-and-options) · [PNG previews](#png-previews) ·
+[Worker setup](docs/worker.md) · [Manifest](schema/manifest-tectonic-convert.json)
 
 ## Quick start
 
-In an [OctoConv Standalone](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md) checkout, add `tectonic` to
-`COMPOSE_PROFILES` in `deploy/standalone/.env`. Keep any existing profiles.
-Run `docker compose up -d --build` from `deploy/standalone`. The stack configures
-the worker certificate and manifest. Use a Linux host or VM with Landlock.
+**Run the worker** on a Linux host or VM with Landlock.
+From the root of a fresh [OctoConv Standalone](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md) checkout, run
 
-Save the following LaTeX source as `paper.tex`.
+```sh
+./octoconv install --profiles tectonic
+```
+
+For an existing installation, add `tectonic` to `COMPOSE_PROFILES` in
+`deploy/standalone/.env`. Keep the existing profiles and settings, then run
+`docker compose up -d --build` from `deploy/standalone`.
+
+**Typeset an equation.** Save this as `paper.tex`.
 
 ```tex
 \documentclass{article}
@@ -42,37 +36,59 @@ $E=mc^2$
 \end{document}
 ```
 
-From the input directory, submit the job with Bash and curl. Use a client
-key from [Standalone](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md#client-access).
+From the input directory, use Bash, curl and a
+[client key](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md#client-access).
 
 ```bash
 API=http://127.0.0.1:8090
 read -rs -p 'OctoConv API key ' OCTOCONV_API_KEY
 printf 'Authorization: ApiKey %s\n' "$OCTOCONV_API_KEY" |
   curl -q --noproxy 127.0.0.1 -fsS "$API/v1/jobs" -H @- \
-  -F operation=convert -F target=pdf -F source=latex \
+  -F operation=convert -F target=pdf \
   -F file=@paper.tex
 ```
 
-Use the returned `job_id` to [check the job](https://github.com/tileforge/octoconv/blob/main/docs/API.md) with the same key.
+Enter the `job_id` from the response to [check the job](https://github.com/tileforge/octoconv/blob/main/docs/API.md).
 
-**Expected result** — A typeset PDF. Once the job is `done`, follow the signed
-download link using your installation's trusted CA.
+```bash
+read -r -p 'Job ID ' JOB_ID
+printf 'Authorization: ApiKey %s\n' "$OCTOCONV_API_KEY" |
+  curl -q --noproxy 127.0.0.1 -fsS "$API/v1/jobs/$JOB_ID" -H @-
+```
+
+Repeat the status request while the job is `queued` or `active`. If it
+fails, check `error_code`. When the status is `done`, open `download_url`
+to get a PDF with the equation *E = mc²* on the first page.
+Verify signed downloads with the [installation CA](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md#client-access). Send the API key only to Core.
+
+## Formats and options
+
+| Input | How to upload |
+|---|---|
+| One document | Send the main `.tex` file first |
+| A project | Append supporting files as additional `file` fields |
+
+For `operation=convert`, choose `target=pdf` and omit `opts`. Core reads
+the format from the first filename. Reserve the `source` field for ZIP
+input. The worker compiles the first file and places the others beside
+it. Use distinct, plain filenames and relative references.
+
+Upload up to **32 files** totaling **2 MiB**. The default PDF limit is
+32 MiB. Tectonic works offline, so a package missing from the local bundle
+can cause a job to fail. Check the [supported packages and limits](docs/TYPESETTING.md).
 
 ## PNG previews
 
-Use a checkout that includes the
-[Standalone preview profiles](https://github.com/tileforge/octoconv/blob/e73325bf99b91a1299435069bf6a5ced7a6eb4cb/deploy/standalone/README.md#enable-png-previews)
-from [Core #164](https://github.com/tileforge/octoconv/pull/164).
-Add `tectonic-render` to `COMPOSE_PROFILES`.
-It uses the separate [render manifest](schema/manifest-tectonic-render.json)
-for `octoconv.render.tectonic`. Check `operations.render.tectonic` in
-`GET /v1/formats` and submit `operation=render` with `target=png`.
-Omit conversion options.
-For this `latex` to `png` path, Tectonic typesets the source and `pdftoppm`
-rasterizes a page. The manifest's empty `parameter_schema` leaves the
-preview at 1280 × 1280 pixels. Direct converter calls can set `size`
-from 256 to 2048 pixels.
+Enable [`tectonic-render`](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md#enable-png-previews)
+for a page preview. Check `operations.render.tectonic` in `GET /v1/formats`.
+Send the same file or project with `operation=render` and `target=png`,
+omitting `opts`. Tectonic typesets the `latex` source and `pdftoppm`
+rasterizes a page.
+
+The [render manifest](schema/manifest-tectonic-render.json) for
+`octoconv.render.tectonic` has an empty `parameter_schema`, so previews
+are 1280 × 1280 pixels. Direct converter calls can set `size` from
+256 to 2048 pixels.
 
 ## Run a worker
 
@@ -110,3 +126,7 @@ go build ./...
 go vet ./...
 go test ./...
 ```
+
+## License
+
+This repository does not specify a project license.
